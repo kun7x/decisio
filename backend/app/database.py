@@ -18,12 +18,20 @@ if settings.database_url.startswith("sqlite"):
     # SQLite needs check_same_thread=False for multi-threaded use
     _connect_args = {"check_same_thread": False}
     _pool_kwargs = {"poolclass": StaticPool}
+else:
+    # PostgreSQL Connection Pooling for Production
+    _pool_kwargs = {
+        "pool_size": 20,
+        "max_overflow": 10,
+        "pool_timeout": 30,
+        "pool_recycle": 1800, # Recycle connections every 30 min
+    }
 
 engine = create_engine(
     settings.database_url,
     connect_args=_connect_args,
-    echo=settings.debug,
-    **_pool_kwargs,
+    echo=False, # Disable SQL echo in production
+    **_pool_kwargs
 )
 
 # Enable WAL mode for SQLite (better concurrency)

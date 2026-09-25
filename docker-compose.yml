@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: decisio-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-decisio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-decisio_password}
+      POSTGRES_DB: ${POSTGRES_DB:-decisio_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U decisio"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    container_name: decisio-azurite
+    ports:
+      - "10000:10000" # Blob Service
+    volumes:
+      - azurite_data:/data
+    command: "azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --location /data"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: decisio-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://decisio:decisio_password@db:5432/decisio_db
+      - AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+      - AZURE_CONTAINER_NAME=decisio-blobs
+      - DEBUG=True
+    depends_on:
+      db:
+        condition: service_healthy
+      azurite:
+        condition: service_started
+    volumes:
+      - ./data:/app/data
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: decisio-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - BACKEND_URL=http://backend:8000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  azurite_data:

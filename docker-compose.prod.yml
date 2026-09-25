@@ -1,0 +1,38 @@
+version: '3.8'
+
+# Production overrides for docker-compose
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  backend:
+    restart: always
+    environment:
+      - DEBUG=False
+      # Connects to Azure PostgreSQL in prod
+      - DATABASE_URL=${AZURE_POSTGRES_URL}
+      # Connects to Azure Blob Storage in prod
+      - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING}
+      - AZURE_CONTAINER_NAME=${AZURE_CONTAINER_NAME}
+    # No volume mapping for data/ in prod (data should live in Blob Storage/DB)
+    volumes: []
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    restart: always
+    environment:
+      - BACKEND_URL=${PROD_BACKEND_URL}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # We exclude db and azurite in prod because we use managed Azure services!
+  db:
+    profiles: ["dev-only"]
+  azurite:
+    profiles: ["dev-only"]
