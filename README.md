@@ -63,3 +63,134 @@ Alternatively, you can run them in separate terminals:
 Once the backend is running, you can explore the interactive API documentation at:
 - **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs)
 - **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
+
+---
+
+### Interview Prep: Full Project Breakdown
+
+#### One-line pitch
+**Decisio** is an AI-powered procurement decision platform that ingests vendor and inventory data, computes risk + optimization intelligence, and outputs executive dashboards with actionable recommendations.
+
+#### 1) Architecture (end-to-end)
+```text
+Raw CSV (data/final_table.csv)
+        |
+        v
+ETL Pipeline (validate -> clean -> feature engineer -> load DB)
+        |
+        v
+SQLite/Postgres (dim_vendors, fact_vendor_performance, kpi_snapshots, recommendations)
+        |
+        v
+FastAPI service layer (analytics + ML endpoints)
+        |
+        v
+Streamlit frontend (8 pages: executive, vendor, inventory, procurement, predictive, recommendations, decision center, reports)
+```
+
+#### 2) Core runtime flowchart
+```text
+App start (backend/main.py)
+  -> create tables
+  -> check kpi_snapshots count
+      -> if empty: run ETL + generate recommendations
+  -> expose /api/v1 routes
+
+Frontend page load
+  -> frontend/components/api_client.py calls REST endpoints
+  -> backend/app/services query DB / run ML helpers
+  -> return JSON
+  -> Streamlit renders KPIs/charts/cards/tables
+```
+
+#### 3) Repository tree (important files)
+```text
+/home/runner/work/decisio/decisio
+├── backend
+│   ├── main.py                      # FastAPI app, startup ETL trigger
+│   ├── app
+│   │   ├── config.py                # settings (.env)
+│   │   ├── database.py              # SQLAlchemy engine/session
+│   │   ├── models/vendor.py         # ORM schema
+│   │   ├── routers/                 # API endpoints by domain
+│   │   ├── services/                # business logic + aggregation
+│   │   └── schemas/schemas.py       # pydantic response models
+│   ├── etl
+│   │   ├── pipeline.py              # orchestration
+│   │   ├── cleaning.py
+│   │   ├── validation.py
+│   │   └── feature_engineering.py
+│   └── ml
+│       ├── vendor_risk.py
+│       ├── stockout_predictor.py
+│       ├── demand_forecast.py
+│       └── delivery_delay.py
+├── frontend
+│   ├── app.py                       # landing/home
+│   ├── components/                  # API client, charts, theme, KPI cards
+│   └── pages/01..08_*.py            # module pages
+├── data/final_table.csv             # source dataset
+├── start.py                         # starts backend + frontend
+├── requirements.txt
+├── docker-compose.yml
+└── docker-compose.prod.yml
+```
+
+#### 4) Backend domain map (what each API area does)
+- **Executive**: latest KPI snapshot (`/executive/kpis`)
+- **Vendors**: scorecards, ranking, risk distribution, top-risk, ABC
+- **Inventory**: stockout/overstock alerts, ABC summary, capital-at-risk
+- **Procurement**: spend summary, cost optimization, spend by ABC, bulk pricing
+- **Predictive**: demand forecast + delivery delay probability
+- **Recommendations**: generate/read action cards
+
+#### 5) ETL + ML logic to explain in interviews
+- **Validation**: required columns, null-ratio warnings, extreme margin checks.
+- **Cleaning**: whitespace trim, numeric coercion, dedupe on `(VendorNumber, Brand)`, outlier capping.
+- **Feature Engineering**:
+  - `UnitPurchasePrice`, `UnsoldInventoryValue`, `InventoryTurnover`
+  - `FreightCostRatio`, `PricePremium`
+  - ABC by spend Pareto (A=top 70%, B=next 20%, C=rest)
+  - `OverstockFlag`, `StockoutRiskScore`, `risk_score`, `risk_label`
+- **ML modules**:
+  - Vendor risk = weighted composite + IsolationForest anomaly signal
+  - Stockout risk = logistic-style synthetic probability
+  - Demand forecast = projected 30/60/90 day demand
+  - Delivery delay predictor = risk + abc_class + purchase-volume heuristic
+
+#### 6) Decision engine (flagship narrative)
+`backend/app/services/recommendation_service.py` converts analytics into decisions:
+1. detect issue (high vendor risk / stockout / overstock / freight / low margin)
+2. describe the business problem
+3. identify root cause
+4. prescribe action
+5. quantify impact value
+6. store and rank recommendations
+
+This is the strongest product narrative: **“From raw data to prescriptive action with quantified business impact.”**
+
+#### 7) Two-day interview prep plan
+**Day 1**
+- Learn the full pipeline and architecture flow above.
+- Memorize DB roles: dimension (`dim_vendors`), fact (`fact_vendor_performance`), snapshots (`kpi_snapshots`), actions (`recommendations`).
+- Map each API domain to the business question it answers.
+
+**Day 2**
+- Rehearse a 5-minute architecture walkthrough.
+- Rehearse these deep dives:
+  1. ETL + feature engineering
+  2. risk scoring + stockout logic
+  3. recommendation generation pipeline
+
+#### 8) High-probability interview questions
+- **Why FastAPI + Streamlit?**  
+  Fast backend APIs + rapid decision-focused UI with clear separation of concerns.
+
+- **How is data freshness handled?**  
+  ETL auto-runs on empty DB at startup and can be manually triggered via `/api/v1/pipeline/run`.
+
+- **How do you avoid broken KPIs from dirty data?**  
+  Validation warnings, numeric coercion, outlier handling, and NaN/Inf-safe output shaping.
+
+- **What is the business value?**  
+  Decisio does not stop at BI dashboards; it generates prescriptive recommendations with quantified savings/impact.
